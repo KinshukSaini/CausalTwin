@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CausalTwin: AI that discovers why a system is failing</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 32 32"><circle cx="7" cy="9" r="3.2"/><circle cx="7" cy="23" r="3.2"/><circle cx="17" cy="16" r="3.2"/><circle cx="26" cy="16" r="3.6" class="out"/><path d="M9.8 10.5 14.3 14.4M9.8 21.5 14.3 17.6M20.2 16H22"/></svg></div>
+    <div>
+      <h1>Causal<span>Twin</span></h1>
+      <p>AI that discovers <em>why</em> a system is failing, and the smallest fix</p>
+    </div>
+  </div>
+  <div class="status">
+    <div class="pill live"><span class="dot"></span>LIVE <b id="clock">--</b></div>
+    <div class="pill">Graph <b id="gver">v-</b> · re-learn in <b id="gnext">-</b></div>
+    <div class="pill speed">Speed
+      <button data-speed="2">1×</button><button data-speed="4" class="on">2×</button><button data-speed="10">5×</button>
+    </div>
+  </div>
+  <div class="faults">
+    <span class="lbl">Inject fault</span>
+    <div id="faultBtns"></div>
+    <button id="resetBtn" class="ghost">Reset</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT: machine state -->
+  <section class="panel risk-panel">
+    <div class="panel-h"><h2>Failure risk</h2><span class="sub">next 30 min · causal forecast</span></div>
+    <div class="gauge-wrap">
+      <svg id="gauge" viewBox="0 0 220 140">
+        <defs>
+          <linearGradient id="gg" x1="0" x2="1">
+            <stop offset="0" stop-color="#34d399"/><stop offset=".5" stop-color="#f59e0b"/><stop offset="1" stop-color="#f43f5e"/>
+          </linearGradient>
+        </defs>
+        <path d="M20 120 A90 90 0 0 1 200 120" class="g-track"/>
+        <path id="gArc" d="M20 120 A90 90 0 0 1 200 120" class="g-arc"/>
+      </svg>
+      <div class="gauge-num"><span id="riskNum">--</span><small>%</small></div>
+      <div class="gauge-ci" id="riskCI">80% band --</div>
+    </div>
+    <canvas id="riskHist" height="70"></canvas>
+    <div class="sensor-grid" id="sensors"></div>
+  </section>
+
+  <!-- CENTER: causal graph -->
+  <section class="panel graph-panel">
+    <div class="panel-h">
+      <h2>Live causal graph</h2>
+      <div class="tabs" id="graphTabs">
+        <button data-view="causal" class="on">Causal (learned)</button>
+        <button data-view="corr">Correlation (naive)</button>
+        <button data-view="truth">vs Ground truth</button>
+      </div>
+    </div>
+    <div class="graph-box">
+      <svg id="graph" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"></svg>
+      <div class="graph-legend" id="graphLegend"></div>
+      <div class="tooltip" id="tip"></div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </section>
+
+  <!-- RIGHT: recommendation -->
+  <section class="panel rec-panel">
+    <div class="panel-h"><h2>Intervention engine</h2><span class="sub">smallest fix that prevents failure</span></div>
+    <div id="recHero" class="rec-hero idle"></div>
+    <div class="rec-list" id="recList"></div>
+  </section>
+
+  <!-- BOTTOM: what-if -->
+  <section class="panel whatif-panel">
+    <div class="panel-h"><h2>What-if simulator</h2><span class="sub">do(x) intervention · Monte-Carlo rollout of the learned causal model</span></div>
+    <div class="whatif">
+      <div class="sliders" id="sliders"></div>
+      <div class="whatif-charts">
+        <div class="wi-head">
+          <div><span class="key base"></span>No action <b id="wiBase">--</b></div>
+          <div><span class="key alt"></span>With intervention <b id="wiAlt">--</b></div>
+          <button id="wiApply" class="primary small" disabled>Apply to machine</button>
+          <button id="wiRelease" class="ghost small">Release all</button>
+        </div>
+        <canvas id="wiRisk" height="150"></canvas>
+        <canvas id="wiTemp" height="110"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel cvc-panel">
+    <div class="panel-h"><h2>Correlation ≠ causation</h2><span class="sub">what a predictive model sees vs what an intervention does</span></div>
+    <div class="cvc-legend"><span class="key corr"></span>|correlation| with failure <span class="key cause"></span>risk drop from a 1σ do()-shift</div>
+    <div id="cvc"></div>
+  </section>
+
+  <section class="panel log-panel">
+    <div class="panel-h"><h2>Event stream</h2><span class="sub" id="calib">calibration --</span></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="panel lab-panel">
+    <div class="panel-h">
+      <h2>Custom Lab</h2>
+      <span class="sub">Challenge the AI: install a sensor with <b>hidden</b> cause links and see if it rediscovers them, or make any variable controllable.</span>
+      <button id="labReset" class="ghost small lab-reset">Clear lab</button>
+    </div>
+    <div class="lab">
+      <div class="lab-card">
+        <h3>1 · Install a sensor</h3>
+        <div class="presets"><span>Presets:</span>
+          <button class="chip-btn" data-preset="humidity">💧 Humidity</button>
+          <button class="chip-btn" data-preset="oil">🛢 Oil pressure</button>
+          <button class="chip-btn" data-preset="dust">🌫 Dust (decoy)</button>
+        </div>
+        <div class="fields">
+          <label>Name<input id="labName" maxlength="28" placeholder="e.g. Humidity"></label>
+          <label>Unit<input id="labUnit" maxlength="10" placeholder="%"></label>
+          <label>Typical value<input id="labMean" type="number" value="50" step="any"></label>
+          <label>Variability (±1σ)<input id="labSd" type="number" value="5" min="0.001" step="any"></label>
+        </div>
+        <div class="links">
+          <div class="lh">Hidden causes <small>what drives this sensor</small><button id="addCause" class="ghost tiny">+ cause</button></div>
+          <div id="labCauses"></div>
+        </div>
+        <div class="links">
+          <div class="lh">Hidden effects <small>what this sensor drives</small><button id="addEffect" class="ghost tiny">+ effect</button></div>
+          <div id="labEffects"></div>
+        </div>
+        <div class="lab-hint">Strength −1…+1: how much of the sensor's variation the cause explains (or how hard it pushes its effect). Slow-moving causes (ambient temp, job load) need about 0.7 or more to be detectable, just like in real data.</div>
+        <div class="lab-go">
+          <button id="labInstall" class="primary small">Install &amp; replay history</button>
+          <span id="labMsg" class="lab-msg"></span>
+        </div>
+      </div>
+      <div class="lab-card">
+        <h3>Installed sensors <small>did the AI find the hidden links?</small></h3>
+        <div id="labSensors"></div>
+        <h3 style="margin-top:16px">2 · Make a variable controllable</h3>
+        <div class="fields ctrl-fields">
+          <label>Variable<select id="ctrlVar"></select></label>
+          <label>Min change %<input id="ctrlLo" type="number" value="-30" max="-1" min="-90"></label>
+          <label>Max change %<input id="ctrlHi" type="number" value="30" min="1" max="200"></label>
+          <label>Cost per 1%<input id="ctrlCost" type="number" value="1" min="0.1" max="10" step="0.1"></label>
+        </div>
+        <div class="lab-go"><button id="ctrlAdd" class="primary small">Add control</button><span id="ctrlMsg" class="lab-msg"></span></div>
+        <div id="labControls"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
